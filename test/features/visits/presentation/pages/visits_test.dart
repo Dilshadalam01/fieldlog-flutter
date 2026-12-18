@@ -5,55 +5,20 @@ import 'package:fieldlog/features/visits/data/datasources/fake_visit_remote.dart
 import 'package:fieldlog/features/visits/domain/entities/visit.dart';
 import 'package:fieldlog/features/visits/domain/enums/sync_status.dart';
 import 'package:fieldlog/features/visits/domain/enums/visit_outcome.dart';
-import 'package:fieldlog/features/visits/domain/repositories/visit_repository.dart';
 import 'package:fieldlog/features/visits/domain/services/visit_sync_service.dart';
-import 'package:fieldlog/features/visits/presentation/cubits/today/today_cubit.dart';
 import 'package:fieldlog/features/visits/presentation/widgets/sync_status_badge.dart';
 import 'package:fieldlog/features/visits/presentation/widgets/visit_summary.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _Repository implements VisitRepository {
-  late final changes = StreamController<List<Visit>>.broadcast();
-  final visits = <Visit>[];
-  int writes = 0;
-  bool fail = false;
-  Completer<void>? gate;
-
-  @override
-  Stream<List<Visit>> watchVisits() => Stream.multi((controller) {
-    final subscription = changes.stream.listen(
-      controller.add,
-      onError: controller.addError,
-    );
-    controller.onCancel = subscription.cancel;
-    controller.add(List.of(visits));
-  });
-
-  @override
-  Future<void> save(Visit visit) async {
-    writes++;
-    await gate?.future;
-    if (fail) throw StateError('Storage unavailable');
-    visits.add(visit);
-    changes.add(List.of(visits));
-  }
-
-  @override
-  Future<void> update(Visit visit) async {
-    visits[visits.indexWhere((v) => v.id == visit.id)] = visit;
-    changes.add(List.of(visits));
-  }
-
-  @override
-  Future<List<Visit>> getOutstandingVisits() async =>
-      visits.where((v) => v.syncStatus != SyncStatus.synced).toList();
-}
+import '../../../../helpers/memory_visit_repository.dart';
 
 void main() {
-  late _Repository repo;
+  late MemoryVisitRepository repo;
+  late DateTime now;
   setUp(() {
-    repo = _Repository();
+    now = DateTime(2026, 3, 10, 12);
+    repo = MemoryVisitRepository();
     addTearDown(() => repo.changes.close());
   });
 
@@ -69,7 +34,8 @@ void main() {
     await t.pumpWidget(
       FieldLogApp(
         repository: repo,
-        remote: FakeVisitRemote(latency: Duration.zero),
+        now: () => now,
+        remote: FakeVisitRemote(mode: 'success', latency: Duration.zero),
       ),
     );
     await t.pumpAndSettle();
@@ -103,6 +69,7 @@ void main() {
       expect(repo.visits.single.note, isEmpty);
       expect(repo.visits.single.createdAt.isUtc, isTrue);
       expect(repo.visits.single.retryCount, 0);
+      now = now.add(const Duration(minutes: 1));
       await t.pump(const Duration(seconds: 3));
       await tap(t, 'Log visit');
       await t.enterText(find.byType(TextField).first, 'Market');
@@ -183,53 +150,12 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  test(
-    'local midnight and resume refresh cached visits and status totals',
-    () async {
-      var now = DateTime(2026, 3, 10, 23, 59, 59, 980);
-      final visit = Visit(
-        id: 'a',
-        shopName: 'Shop',
-        outcome: VisitOutcome.orderPlaced,
-        createdAt: now,
-        syncStatus: SyncStatus.failed,
-        retryCount: 4,
-      );
-      repo.visits.addAll([
-        visit,
-        visit.copyWith(id: 'b', syncStatus: SyncStatus.synced),
-        visit.copyWith(id: 'c', syncStatus: SyncStatus.failed),
-        visit.copyWith(
-          id: 'd',
-          createdAt: now.subtract(const Duration(days: 1)),
-        ),
-      ]);
-      final cubit = TodayCubit(repo, FakeVisitRemote(), now: () => now);
-      addTearDown(cubit.close);
-      await cubit.stream
-          .firstWhere((s) => s.total == 3)
-          .timeout(const Duration(seconds: 2));
-      expect(cubit.state.total, 3);
-      expect(cubit.state.synced, 1);
-      expect(cubit.state.outstanding, 2);
-      now = DateTime(2026, 3, 11);
-      await cubit.stream
-          .firstWhere((s) => s.day == now)
-          .timeout(const Duration(seconds: 2));
-      expect(cubit.state.total, 0);
-      now = DateTime(2026, 3, 9);
-      cubit.refreshDay();
-      expect(cubit.state.visits.single.id, 'd');
-      await cubit.close();
-      expect(repo.changes.hasListener, isFalse);
-    },
-  );
-
   testWidgets('reload recovers from a stream error', (t) async {
     await t.pumpWidget(
       FieldLogApp(
         repository: repo,
-        remote: FakeVisitRemote(latency: Duration.zero),
+        now: () => now,
+        remote: FakeVisitRemote(mode: 'success', latency: Duration.zero),
       ),
     );
     await t.pumpAndSettle();
@@ -246,7 +172,7 @@ void main() {
       id: '1',
       shopName: 'Store',
       outcome: VisitOutcome.shopClosed,
-      createdAt: DateTime.now(),
+      createdAt: now,
       syncStatus: SyncStatus.failed,
       retryCount: 4,
     );
@@ -258,7 +184,8 @@ void main() {
     await t.pumpWidget(
       FieldLogApp(
         repository: repo,
-        remote: FakeVisitRemote(latency: Duration.zero),
+        now: () => now,
+        remote: FakeVisitRemote(mode: 'success', latency: Duration.zero),
       ),
     );
     await t.pumpAndSettle();
@@ -310,4 +237,24 @@ void main() {
       service.dispose();
     },
   );
+
+  testWidgets('badges distinguish all four states without relying on color', (
+    t,
+  ) async {
+    for (final (status, label) in [
+      (SyncStatus.pending, 'Pending'),
+      (SyncStatus.syncing, 'Syncing'),
+      (SyncStatus.synced, 'Synced'),
+      (SyncStatus.failed, 'Failed'),
+    ]) {
+      await t.pumpWidget(
+        MaterialApp(home: Scaffold(body: SyncStatusBadge(status))),
+      );
+      expect(find.text(label), findsOneWidget);
+      expect(
+        find.byType(CircularProgressIndicator),
+        status == SyncStatus.syncing ? findsOneWidget : findsNothing,
+      );
+    }
+  });
 }

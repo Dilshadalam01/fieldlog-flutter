@@ -25,7 +25,7 @@ final class VisitSyncService {
     Duration(seconds: 30),
   ];
   final _manual = <String>{};
-  final _inFlight = <String, Future<void>>{};
+  final _uploads = <String, Future<void>>{};
   Timer? _timer;
   Future<void>? _running;
   String? _current;
@@ -48,7 +48,7 @@ final class VisitSyncService {
     _disposed = true;
     pause();
     _manual.clear();
-    _inFlight.clear();
+    _uploads.clear();
   }
 
   Future<void> retry(Iterable<String> ids) {
@@ -117,11 +117,13 @@ final class VisitSyncService {
     await _repository.update(sending);
     if (!_active) return null;
     try {
-      // Future.timeout does not cancel an upload. Reuse it until it settles.
-      final request = _inFlight.putIfAbsent(
+      // A timeout does not cancel the request. Keep successful results until
+      // Hive confirms the status write, even if the response arrived late.
+      final request = _uploads.putIfAbsent(
         visit.id,
-        () => _remote.upload(sending).whenComplete(() {
-          _inFlight.remove(visit.id);
+        () => _remote.upload(sending).onError<Object>((error, stack) {
+          _uploads.remove(visit.id);
+          Error.throwWithStackTrace(error, stack);
         }),
       );
       await request.timeout(timeout);
@@ -146,6 +148,7 @@ final class VisitSyncService {
       await _repository.update(
         sending.copyWith(syncStatus: SyncStatus.synced, syncedAt: now()),
       );
+      _uploads.remove(visit.id);
     }
     return null;
   }

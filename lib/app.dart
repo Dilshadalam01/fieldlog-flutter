@@ -10,9 +10,11 @@ import 'features/visits/presentation/pages/today_page.dart';
 class FieldLogApp extends StatelessWidget {
   const FieldLogApp({
     super.key,
+    this.now = DateTime.now,
     required this.remote,
     required this.repository,
   });
+  final DateTime Function() now;
   final VisitRemote remote;
   final VisitRepository repository;
   @override
@@ -23,7 +25,7 @@ class FieldLogApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       home: BlocProvider(
-        create: (_) => TodayCubit(repository, remote),
+        create: (_) => TodayCubit(repository, remote, now: now),
         child: const TodayPage(),
       ),
     ),

@@ -36,12 +36,15 @@ class _TodayPageState extends State<TodayPage> {
   }
 
   Future<void> _log() async {
-    final sync = context.read<TodayCubit>().sync;
+    final today = context.read<TodayCubit>();
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => BlocProvider(
-          create: (context) =>
-              LogVisitCubit(context.read<VisitRepository>(), sync),
+          create: (context) => LogVisitCubit(
+            context.read<VisitRepository>(),
+            today.sync,
+            now: today.currentTime,
+          ),
           child: const LogVisitPage(),
         ),
       ),

@@ -16,7 +16,8 @@ void main() {
     id: 'test',
     shopName: 'Market',
     outcome: VisitOutcome.noOrder,
-    createdAt: DateTime(2026, 1, 4, 5, 6, 7, 8, 9),
+    note: "Regular customer",
+    createdAt: DateTime.utc(2026, 1, 4, 5, 6, 7, 8, 9),
   );
   Future<void> open() async {
     box = await Hive.openBox<dynamic>('visits', crashRecovery: false);
@@ -47,22 +48,37 @@ void main() {
       await expectLater(repository.save(visit), throwsStateError);
       final failed = visit.copyWith(
         syncStatus: SyncStatus.failed,
-        lastAttemptAt: DateTime.now(),
+        lastAttemptAt: DateTime.utc(2026, 1, 5),
+        nextRetryAt: DateTime.utc(2026, 1, 5, 0, 0, 5),
+        lastSyncError: 'Upload failed',
         retryCount: 1,
       );
       await repository.update(failed);
       expect(await events.moveNext(), true);
       expect(events.current, [failed]);
       await events.cancel();
-      await repository.save(visit.copyWith(id: 'pending'));
-      await repository.save(
-        visit.copyWith(id: 'synced', syncStatus: SyncStatus.synced),
+      final pending = visit.copyWith(id: 'pending');
+      await repository.save(pending);
+      final synced = visit.copyWith(
+        id: 'synced',
+        syncStatus: SyncStatus.synced,
+        lastAttemptAt: DateTime.utc(2026, 1, 5),
+        syncedAt: DateTime.utc(2026, 1, 5, 0, 0, 1),
       );
+      await repository.save(synced);
       await Hive.close();
       await open();
       final saved = await repository.watchVisits().first;
       expect(saved, hasLength(3));
-      expect(saved, contains(failed));
+      expect(saved, unorderedEquals([pending, failed, synced]));
+      expect(saved.every((record) => record.createdAt.isUtc), isTrue);
+      expect(
+        saved
+            .singleWhere((record) => record.id == failed.id)
+            .lastAttemptAt
+            ?.isUtc,
+        isTrue,
+      );
       expect(
         await repository.getOutstandingVisits(),
         unorderedEquals([failed, visit.copyWith(id: 'pending')]),

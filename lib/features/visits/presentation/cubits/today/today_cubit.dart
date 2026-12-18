@@ -52,6 +52,7 @@ final class TodayCubit extends Cubit<TodayState> {
     _sync.resume();
   }
 
+  DateTime currentTime() => _now();
   final VisitRepository _repository;
   final DateTime Function() _now;
   StreamSubscription<List<Visit>>? _subscription;
