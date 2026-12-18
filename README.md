@@ -15,3 +15,5 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+# fieldlog-flutter
+An offline-first Flutter application for field agents to log shop visits, persist data locally, and reliably sync visits with automatic and manual retries. Built using Clean Architecture, Cubit, and Hive.
