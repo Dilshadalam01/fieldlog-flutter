@@ -2,6 +2,7 @@ import 'package:flutter/painting.dart';
 
 abstract final class AppColors {
   static const primary = Color(0xFF0F766E);
+  static const primaryLight = Color(0xFFCCFBF1);
   static const background = Color(0xFFF8FAFC);
   static const surface = Color(0xFFFFFFFF);
   static const primaryText = Color(0xFF0F172A);

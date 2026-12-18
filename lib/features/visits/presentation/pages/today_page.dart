@@ -1,49 +1,158 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-class TodayPage extends StatelessWidget {
+import '../../../../core/theme/app_colors.dart';
+import '../../domain/repositories/visit_repository.dart';
+import '../cubits/today/today_cubit.dart';
+import '../cubits/today/today_state.dart';
+import '../cubits/log_visit/log_visit_cubit.dart';
+import '../widgets/empty_visits_view.dart';
+import '../widgets/visit_card.dart';
+import '../widgets/visit_summary.dart';
+import 'log_visit_page.dart';
+
+class TodayPage extends StatefulWidget {
   const TodayPage({super.key});
+  @override
+  State<TodayPage> createState() => _TodayPageState();
+}
+
+class _TodayPageState extends State<TodayPage> {
+  late final AppLifecycleListener _listener;
+  @override
+  void initState() {
+    super.initState();
+    _listener = AppLifecycleListener(
+      onResume: context.read<TodayCubit>().refreshDay,
+    );
+  }
+
+  @override
+  void dispose() {
+    _listener.dispose();
+    super.dispose();
+  }
+
+  Future<void> _log() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => BlocProvider(
+          create: (context) => LogVisitCubit(context.read<VisitRepository>()),
+          child: const LogVisitPage(),
+        ),
+      ),
+    );
+    if (mounted && saved == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Visit saved'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
+    final type = Theme.of(context).textTheme;
+    final showAction = context.select(
+      (TodayCubit cubit) => cubit.state.total > 0,
+    );
     return Scaffold(
-      appBar: AppBar(title: const Text('FieldLog')),
+      floatingActionButton: showAction
+          ? FloatingActionButton.extended(
+              onPressed: _log,
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.surface,
+              elevation: 1,
+              icon: const Icon(Icons.add),
+              label: const Text('Log visit'),
+            )
+          : null,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                "Today's visits",
-                style: theme.textTheme.headlineSmall,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.storefront_outlined,
-                      size: 40,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'No visits logged today',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ],
-                ),
-              ),
+        child: CustomScrollView(
+          slivers: [
+            _header(type),
+            BlocBuilder<TodayCubit, TodayState>(
+              builder: (context, state) => _content(state),
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _header(TextTheme type) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+    sliver: SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'FieldLog',
+            style: type.titleMedium?.copyWith(
+              color: AppColors.primary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Semantics(
+            header: true,
+            child: Text(
+              "Today's visits",
+              style: type.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(height: 4),
+          BlocSelector<TodayCubit, TodayState, DateTime>(
+            selector: (s) => s.day,
+            builder: (_, day) =>
+                Text(DateFormat('EEEE, MMMM d, y').format(day)),
+          ),
+        ],
+      ),
+    ),
+  );
+  Widget _content(TodayState state) => switch (state.status) {
+    TodayStatus.loading => const SliverToBoxAdapter(
+      child: Center(child: CircularProgressIndicator()),
+    ),
+    TodayStatus.failure => SliverToBoxAdapter(
+      child: Column(
+        children: [
+          const Text(
+            'Could not load local visits.',
+            textAlign: TextAlign.center,
+          ),
+          TextButton(
+            onPressed: context.read<TodayCubit>().reload,
+            child: const Text('Reload'),
+          ),
+        ],
+      ),
+    ),
+    TodayStatus.ready => SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+      sliver: SliverList.builder(
+        itemCount: state.total == 0 ? 2 : state.total + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return VisitSummary(
+              total: state.total,
+              synced: state.synced,
+              outstanding: state.outstanding,
+            );
+          }
+          if (state.total == 0) return EmptyVisitsView(onLog: _log);
+          final visit = state.visits[index - 1];
+          return Padding(
+            key: ValueKey(visit.id),
+            padding: const EdgeInsets.only(top: 16),
+            child: VisitCard(visit),
+          );
+        },
+      ),
+    ),
+  };
 }

@@ -1,0 +1,46 @@
+import '../../domain/entities/visit.dart';
+import '../../domain/enums/sync_status.dart';
+import '../../domain/enums/visit_outcome.dart';
+
+abstract final class VisitMapper {
+  static Map<String, Object?> encode(Visit visit) => {
+    'id': visit.id,
+    'shopName': visit.shopName,
+    'outcome': visit.outcome.name,
+    'note': visit.note,
+    'createdAt': visit.createdAt.microsecondsSinceEpoch,
+    'syncStatus': visit.syncStatus.name,
+    'retryCount': visit.retryCount,
+    'lastAttemptAt': visit.lastAttemptAt?.microsecondsSinceEpoch,
+  };
+
+  static Visit decode(Object key, Object? value) {
+    if (value is! Map || key is! String || key.isEmpty || value['id'] != key) {
+      throw FormatException('Invalid visit key: $key');
+    }
+    final name = value['shopName'];
+    final retries = value['retryCount'] ?? 0;
+    if (name is! String ||
+        name.trim().isEmpty ||
+        retries is! int ||
+        retries < 0) {
+      throw FormatException('Invalid visit: $key');
+    }
+    final attempt = value['lastAttemptAt'];
+    return Visit(
+      id: key,
+      shopName: name,
+      outcome: VisitOutcome.values.byName(value['outcome'] as String),
+      note: value['note'] as String? ?? '',
+      createdAt: _timestamp(value['createdAt']),
+      syncStatus: SyncStatus.values.byName(
+        value['syncStatus'] as String? ?? 'pending',
+      ),
+      retryCount: retries,
+      lastAttemptAt: attempt == null ? null : _timestamp(attempt),
+    );
+  }
+
+  static DateTime _timestamp(Object? value) =>
+      DateTime.fromMicrosecondsSinceEpoch(value as int, isUtc: true);
+}
