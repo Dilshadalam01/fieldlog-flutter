@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/visit.dart';
+import '../../domain/enums/sync_status.dart';
 import '../outcome_label.dart';
 import 'sync_status_badge.dart';
 
 class VisitCard extends StatelessWidget {
-  const VisitCard(this.visit, {super.key});
+  const VisitCard(this.visit, {required this.onRetry, super.key});
   final Visit visit;
+  final VoidCallback onRetry;
   @override
   Widget build(BuildContext context) {
     final type = Theme.of(context).textTheme;
@@ -66,6 +68,12 @@ class VisitCard extends StatelessWidget {
                     style: type.bodyMedium,
                   ),
                   SyncStatusBadge(visit.syncStatus),
+                  if (visit.syncStatus == SyncStatus.failed)
+                    TextButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
                 ],
               ),
             ),

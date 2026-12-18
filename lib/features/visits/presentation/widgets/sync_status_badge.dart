@@ -10,17 +10,14 @@ class SyncStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (text, icon, color) = switch (status) {
+      SyncStatus.syncing => ('Syncing', null, AppColors.syncing),
       SyncStatus.pending => ('Pending', Icons.schedule, AppColors.warning),
       SyncStatus.synced => (
         'Synced',
         Icons.check_circle_outline,
         AppColors.success,
       ),
-      SyncStatus.failed => (
-        'Retry needed',
-        Icons.warning_amber_rounded,
-        AppColors.error,
-      ),
+      SyncStatus.failed => ('Failed', Icons.error_outline, AppColors.error),
     };
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -32,7 +29,13 @@ class SyncStatusBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: color),
+            if (icon == null)
+              SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: color),
+              )
+            else
+              Icon(icon, size: 16, color: color),
             const SizedBox(width: 4),
             Flexible(
               child: Text(

@@ -7,8 +7,9 @@ import '../../../domain/repositories/visit_repository.dart';
 import 'log_visit_state.dart';
 
 final class LogVisitCubit extends Cubit<LogVisitState> {
-  LogVisitCubit(this._repository)
+  LogVisitCubit(this._repository, this._onSaved)
     : super(const LogVisitState(Submission.initial));
+  final void Function() _onSaved;
   final VisitRepository _repository;
 
   Future<void> submit(
@@ -47,5 +48,6 @@ final class LogVisitCubit extends Cubit<LogVisitState> {
       return;
     }
     if (!isClosed) emit(const LogVisitState(Submission.success));
+    _onSaved();
   }
 }

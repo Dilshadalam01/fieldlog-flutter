@@ -13,7 +13,12 @@ final class Visit extends Equatable {
     this.syncStatus = SyncStatus.pending,
     this.retryCount = 0,
     DateTime? lastAttemptAt,
-  }) : createdAt = createdAt.toUtc(),
+    DateTime? syncedAt,
+    DateTime? nextRetryAt,
+    this.lastSyncError,
+  }) : syncedAt = syncedAt?.toUtc(),
+       nextRetryAt = nextRetryAt?.toUtc(),
+       createdAt = createdAt.toUtc(),
        lastAttemptAt = lastAttemptAt?.toUtc();
 
   final String id;
@@ -24,6 +29,9 @@ final class Visit extends Equatable {
   final SyncStatus syncStatus;
   final int retryCount;
   final DateTime? lastAttemptAt;
+  final DateTime? syncedAt;
+  final DateTime? nextRetryAt;
+  final String? lastSyncError;
 
   Visit copyWith({
     String? id,
@@ -34,8 +42,15 @@ final class Visit extends Equatable {
     SyncStatus? syncStatus,
     int? retryCount,
     DateTime? lastAttemptAt,
+    DateTime? syncedAt,
+    DateTime? nextRetryAt,
+    String? lastSyncError,
+    bool clearFailure = false,
     bool clearLastAttemptAt = false,
   }) => Visit(
+    syncedAt: syncedAt ?? this.syncedAt,
+    nextRetryAt: clearFailure ? null : nextRetryAt ?? this.nextRetryAt,
+    lastSyncError: clearFailure ? null : lastSyncError ?? this.lastSyncError,
     id: id ?? this.id,
     shopName: shopName ?? this.shopName,
     outcome: outcome ?? this.outcome,
@@ -58,5 +73,8 @@ final class Visit extends Equatable {
     syncStatus,
     retryCount,
     lastAttemptAt,
+    syncedAt,
+    nextRetryAt,
+    lastSyncError,
   ];
 }
