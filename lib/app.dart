@@ -3,11 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/visits/domain/repositories/visit_repository.dart';
+import 'features/visits/domain/services/visit_remote.dart';
 import 'features/visits/presentation/cubits/today/today_cubit.dart';
 import 'features/visits/presentation/pages/today_page.dart';
 
 class FieldLogApp extends StatelessWidget {
-  const FieldLogApp({super.key, required this.repository});
+  const FieldLogApp({
+    super.key,
+    required this.remote,
+    required this.repository,
+  });
+  final VisitRemote remote;
   final VisitRepository repository;
   @override
   Widget build(BuildContext context) => RepositoryProvider.value(
@@ -17,7 +23,7 @@ class FieldLogApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       home: BlocProvider(
-        create: (_) => TodayCubit(repository),
+        create: (_) => TodayCubit(repository, remote),
         child: const TodayPage(),
       ),
     ),

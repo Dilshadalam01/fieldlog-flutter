@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:fieldlog/app.dart';
+import 'package:fieldlog/features/visits/data/datasources/fake_visit_remote.dart';
+import 'package:fieldlog/features/visits/domain/entities/visit.dart';
 import 'package:fieldlog/features/visits/domain/enums/sync_status.dart';
 import 'package:fieldlog/features/visits/domain/enums/visit_outcome.dart';
-import 'package:fieldlog/features/visits/presentation/cubits/today/today_cubit.dart';
-import 'package:fieldlog/app.dart';
-import 'package:fieldlog/features/visits/domain/entities/visit.dart';
 import 'package:fieldlog/features/visits/domain/repositories/visit_repository.dart';
+import 'package:fieldlog/features/visits/domain/services/visit_sync_service.dart';
+import 'package:fieldlog/features/visits/presentation/cubits/today/today_cubit.dart';
+import 'package:fieldlog/features/visits/presentation/widgets/sync_status_badge.dart';
 import 'package:fieldlog/features/visits/presentation/widgets/visit_summary.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,9 +40,14 @@ class _Repository implements VisitRepository {
   }
 
   @override
-  Future<void> update(Visit visit) => throw UnimplementedError();
+  Future<void> update(Visit visit) async {
+    visits[visits.indexWhere((v) => v.id == visit.id)] = visit;
+    changes.add(List.of(visits));
+  }
+
   @override
-  Future<List<Visit>> getOutstandingVisits() => throw UnimplementedError();
+  Future<List<Visit>> getOutstandingVisits() async =>
+      visits.where((v) => v.syncStatus != SyncStatus.synced).toList();
 }
 
 void main() {
@@ -58,7 +66,12 @@ void main() {
   }
 
   Future<void> open(WidgetTester t) async {
-    await t.pumpWidget(FieldLogApp(repository: repo));
+    await t.pumpWidget(
+      FieldLogApp(
+        repository: repo,
+        remote: FakeVisitRemote(latency: Duration.zero),
+      ),
+    );
     await t.pumpAndSettle();
     expect(find.text('No visits yet'), findsOneWidget);
     expect(find.text('Log visit'), findsOneWidget);
@@ -80,7 +93,13 @@ void main() {
       await tap(t, 'No order');
       await tap(t, 'Save visit');
       expect(find.text('Central'), findsOneWidget);
-      expect(find.text('Pending'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SyncStatusBadge),
+          matching: find.text('Synced'),
+        ),
+        findsOneWidget,
+      );
       expect(repo.visits.single.note, isEmpty);
       expect(repo.visits.single.createdAt.isUtc, isTrue);
       expect(repo.visits.single.retryCount, 0);
@@ -91,13 +110,19 @@ void main() {
       await t.enterText(find.byType(TextField).last, '  Paid  ');
       await tap(t, 'Save visit');
       expect(find.text('Paid'), findsOneWidget);
-      expect(find.text('Pending'), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byType(SyncStatusBadge),
+          matching: find.text('Synced'),
+        ),
+        findsNWidgets(2),
+      );
       expect(
         t.getTopLeft(find.text('Market')).dy,
         lessThan(t.getTopLeft(find.text('Central')).dy),
       );
       final summary = t.widget<VisitSummary>(find.byType(VisitSummary));
-      expect([summary.total, summary.synced, summary.outstanding], [2, 0, 2]);
+      expect([summary.total, summary.synced, summary.outstanding], [2, 2, 0]);
     },
   );
 
@@ -126,7 +151,13 @@ void main() {
     gate.complete();
     await t.pumpAndSettle();
     expect(repo.visits.single.note, 'Back tomorrow');
-    expect(find.text('Pending'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SyncStatusBadge),
+        matching: find.text('Synced'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('narrow screen and large text handle long visits', (t) async {
@@ -142,7 +173,13 @@ void main() {
     await tap(t, 'Save visit');
     await t.drag(find.byType(CustomScrollView), const Offset(0, -1500));
     await t.pumpAndSettle();
-    expect(find.text('Pending'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SyncStatusBadge),
+        matching: find.text('Synced'),
+      ),
+      findsOneWidget,
+    );
     expect(t.takeException(), isNull);
   });
 
@@ -155,6 +192,8 @@ void main() {
         shopName: 'Shop',
         outcome: VisitOutcome.orderPlaced,
         createdAt: now,
+        syncStatus: SyncStatus.failed,
+        retryCount: 4,
       );
       repo.visits.addAll([
         visit,
@@ -165,7 +204,7 @@ void main() {
           createdAt: now.subtract(const Duration(days: 1)),
         ),
       ]);
-      final cubit = TodayCubit(repo, now: () => now);
+      final cubit = TodayCubit(repo, FakeVisitRemote(), now: () => now);
       addTearDown(cubit.close);
       await cubit.stream
           .firstWhere((s) => s.total == 3)
@@ -187,11 +226,88 @@ void main() {
   );
 
   testWidgets('reload recovers from a stream error', (t) async {
-    await t.pumpWidget(FieldLogApp(repository: repo));
+    await t.pumpWidget(
+      FieldLogApp(
+        repository: repo,
+        remote: FakeVisitRemote(latency: Duration.zero),
+      ),
+    );
     await t.pumpAndSettle();
     repo.changes.addError(StateError('read failed'));
     await t.pumpAndSettle();
     await tap(t, 'Reload');
     expect(find.text('No visits yet'), findsOneWidget);
   });
+
+  testWidgets('failed visits can be retried individually and together', (
+    t,
+  ) async {
+    final visit = Visit(
+      id: '1',
+      shopName: 'Store',
+      outcome: VisitOutcome.shopClosed,
+      createdAt: DateTime.now(),
+      syncStatus: SyncStatus.failed,
+      retryCount: 4,
+    );
+    repo.visits.addAll([
+      visit,
+      visit.copyWith(id: '2'),
+      visit.copyWith(id: '3'),
+    ]);
+    await t.pumpWidget(
+      FieldLogApp(
+        repository: repo,
+        remote: FakeVisitRemote(latency: Duration.zero),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Failed'), findsWidgets);
+    await t.ensureVisible(find.text('Retry').first);
+    await t.tap(find.text('Retry').first);
+    await t.pumpAndSettle();
+    expect(
+      repo.visits.where((v) => v.syncStatus == SyncStatus.synced),
+      hasLength(1),
+    );
+    await tap(t, 'Retry all');
+    expect(repo.visits.every((v) => v.syncStatus == SyncStatus.synced), isTrue);
+  });
+
+  testWidgets(
+    'one active timer retries when due and resume catches missed deadlines',
+    (tester) async {
+      var now = DateTime.utc(2026);
+      final service = VisitSyncService(
+        repo,
+        FakeVisitRemote(mode: 'fail', latency: Duration.zero),
+        now: () => now,
+        onError: (e, s) => fail(e.toString()),
+      );
+      repo.visits.add(
+        Visit(
+          id: 'a',
+          shopName: 'Shop',
+          outcome: VisitOutcome.shopClosed,
+          createdAt: now,
+        ),
+      );
+      service.resume();
+      await tester.pump();
+      await tester.pump(Duration.zero);
+      expect(repo.visits.single.retryCount, 1);
+      now = now.add(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 5));
+      expect(repo.visits.single.retryCount, 2);
+      service.pause();
+      now = now.add(const Duration(seconds: 15));
+      await tester.pump(const Duration(seconds: 15));
+      expect(repo.visits.single.retryCount, 2);
+      service.resume();
+      await tester.pump();
+      await tester.pump(Duration.zero);
+      expect(repo.visits.single.retryCount, 3);
+      service.dispose();
+    },
+  );
 }

@@ -11,6 +11,9 @@ abstract final class VisitMapper {
     'createdAt': visit.createdAt.microsecondsSinceEpoch,
     'syncStatus': visit.syncStatus.name,
     'retryCount': visit.retryCount,
+    'syncedAt': visit.syncedAt?.microsecondsSinceEpoch,
+    'nextRetryAt': visit.nextRetryAt?.microsecondsSinceEpoch,
+    'lastSyncError': visit.lastSyncError,
     'lastAttemptAt': visit.lastAttemptAt?.microsecondsSinceEpoch,
   };
 
@@ -26,7 +29,7 @@ abstract final class VisitMapper {
         retries < 0) {
       throw FormatException('Invalid visit: $key');
     }
-    final attempt = value['lastAttemptAt'];
+
     return Visit(
       id: key,
       shopName: name,
@@ -37,9 +40,15 @@ abstract final class VisitMapper {
         value['syncStatus'] as String? ?? 'pending',
       ),
       retryCount: retries,
-      lastAttemptAt: attempt == null ? null : _timestamp(attempt),
+      lastAttemptAt: _optional(value['lastAttemptAt']),
+      syncedAt: _optional(value['syncedAt']),
+      nextRetryAt: _optional(value['nextRetryAt']),
+      lastSyncError: value['lastSyncError'] as String?,
     );
   }
+
+  static DateTime? _optional(Object? value) =>
+      value == null ? null : _timestamp(value);
 
   static DateTime _timestamp(Object? value) =>
       DateTime.fromMicrosecondsSinceEpoch(value as int, isUtc: true);

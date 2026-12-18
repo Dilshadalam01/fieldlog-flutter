@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/repositories/visit_repository.dart';
+import '../cubits/log_visit/log_visit_cubit.dart';
 import '../cubits/today/today_cubit.dart';
 import '../cubits/today/today_state.dart';
-import '../cubits/log_visit/log_visit_cubit.dart';
 import '../widgets/empty_visits_view.dart';
 import '../widgets/visit_card.dart';
 import '../widgets/visit_summary.dart';
@@ -24,7 +24,8 @@ class _TodayPageState extends State<TodayPage> {
   void initState() {
     super.initState();
     _listener = AppLifecycleListener(
-      onResume: context.read<TodayCubit>().refreshDay,
+      onResume: context.read<TodayCubit>().resume,
+      onHide: context.read<TodayCubit>().pause,
     );
   }
 
@@ -35,10 +36,12 @@ class _TodayPageState extends State<TodayPage> {
   }
 
   Future<void> _log() async {
+    final sync = context.read<TodayCubit>().sync;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => BlocProvider(
-          create: (context) => LogVisitCubit(context.read<VisitRepository>()),
+          create: (context) =>
+              LogVisitCubit(context.read<VisitRepository>(), sync),
           child: const LogVisitPage(),
         ),
       ),
@@ -138,10 +141,37 @@ class _TodayPageState extends State<TodayPage> {
         itemCount: state.total == 0 ? 2 : state.total + 1,
         itemBuilder: (context, index) {
           if (index == 0) {
-            return VisitSummary(
-              total: state.total,
-              synced: state.synced,
-              outstanding: state.outstanding,
+            return Column(
+              children: [
+                if (state.storageError)
+                  TextButton.icon(
+                    onPressed: context.read<TodayCubit>().reload,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Sync storage error. Reload visits'),
+                  ),
+                VisitSummary(
+                  total: state.total,
+                  synced: state.synced,
+                  outstanding: state.outstanding,
+                ),
+                if (state.olderFailures > 0)
+                  TextButton.icon(
+                    onPressed: context.read<TodayCubit>().retryOlder,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(
+                      'Retry earlier visits (${state.olderFailures})',
+                    ),
+                  ),
+                if (state.failedIds.length > 1)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: context.read<TodayCubit>().retryAll,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry all'),
+                    ),
+                  ),
+              ],
             );
           }
           if (state.total == 0) return EmptyVisitsView(onLog: _log);
@@ -149,7 +179,10 @@ class _TodayPageState extends State<TodayPage> {
           return Padding(
             key: ValueKey(visit.id),
             padding: const EdgeInsets.only(top: 16),
-            child: VisitCard(visit),
+            child: VisitCard(
+              visit,
+              onRetry: () => context.read<TodayCubit>().retry(visit.id),
+            ),
           );
         },
       ),

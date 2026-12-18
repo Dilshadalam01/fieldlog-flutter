@@ -1,1 +1,1 @@
-enum SyncStatus { pending, synced, failed }
+enum SyncStatus { pending, syncing, synced, failed }
