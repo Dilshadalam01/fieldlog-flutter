@@ -7,9 +7,10 @@ import '../../../domain/repositories/visit_repository.dart';
 import 'log_visit_state.dart';
 
 final class LogVisitCubit extends Cubit<LogVisitState> {
-  LogVisitCubit(this._repository, this._onSaved)
+  LogVisitCubit(this._repository, this._onSaved, {this.now = DateTime.now})
     : super(const LogVisitState(Submission.initial));
   final void Function() _onSaved;
+  final DateTime Function() now;
   final VisitRepository _repository;
 
   Future<void> submit(
@@ -37,7 +38,7 @@ final class LogVisitCubit extends Cubit<LogVisitState> {
           shopName: name,
           outcome: outcome,
           note: note.trim(),
-          createdAt: DateTime.now().toUtc(),
+          createdAt: now().toUtc(),
         ),
       );
     } catch (error, stack) {
