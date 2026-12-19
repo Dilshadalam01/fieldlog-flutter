@@ -224,6 +224,7 @@ void main() {
 
     test('failed concurrent upload releases the lock and retry sends the same UUID exactly once', () async {
       final original = visit.copyWith(
+        photoPath: 'visit_photos/shop.jpg',
         id: 'e030ce02-c234-4495-850f-385cf5e8e551',
       );
       final gate = remote.gate = Completer<void>();

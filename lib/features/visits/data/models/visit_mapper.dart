@@ -8,6 +8,7 @@ abstract final class VisitMapper {
     'shopName': visit.shopName,
     'outcome': visit.outcome.name,
     'note': visit.note,
+    'photoPath': visit.photoPath,
     'createdAt': visit.createdAt.microsecondsSinceEpoch,
     'syncStatus': visit.syncStatus.name,
     'retryCount': visit.retryCount,
@@ -32,6 +33,7 @@ abstract final class VisitMapper {
 
     return Visit(
       id: key,
+      photoPath: value['photoPath'] as String?,
       shopName: name,
       outcome: VisitOutcome.values.byName(value['outcome'] as String),
       note: value['note'] as String? ?? '',

@@ -6,6 +6,7 @@ import '../../domain/entities/visit.dart';
 import '../../domain/enums/sync_status.dart';
 import '../outcome_label.dart';
 import 'sync_status_badge.dart';
+import 'photo_thumbnail.dart';
 
 class VisitCard extends StatelessWidget {
   const VisitCard(this.visit, {required this.onRetry, super.key});
@@ -22,15 +23,18 @@ class VisitCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.storefront_outlined,
-                    color: AppColors.primary,
+                PhotoThumbnail(
+                  reference: visit.photoPath,
+                  fallback: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.storefront_outlined,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),

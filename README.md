@@ -52,3 +52,19 @@ trigger a sequential queue across all dates. One foreground timer handles
 the next deadline. There is no operating-system background job.
 
 Run `flutter analyze` and `flutter test` for static and automated checks.
+
+## Optional shop photo
+
+On Log visit, tap **Take photo** to use the camera. Retake or remove the
+preview before saving. The photo is optional. If camera access is denied,
+you can still save the visit. Tap a saved thumbnail to enlarge it.
+
+FieldLog copies the camera file into private application support storage under
+`visit_photos/` before writing its relative reference to Hive. Missing files
+fall back to the shop icon. The fake API simulates visit metadata only and
+never transfers image bytes. Photos remain on this device and may be lost
+when app data is cleared or the app is uninstalled.
+
+Android can terminate the app during camera capture. FieldLog checks for
+interrupted captures on startup and asks you to retake the photo. It does
+not restore an unsaved draft or attach a recovered image to another visit.

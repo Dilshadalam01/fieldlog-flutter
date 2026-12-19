@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:convert';
 
 import 'package:fieldlog/app.dart';
 import 'package:fieldlog/features/visits/data/datasources/fake_visit_remote.dart';
@@ -12,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../helpers/memory_visit_repository.dart';
+import '../../../../helpers/memory_photo_storage.dart';
 
 void main() {
   late MemoryVisitRepository repo;
@@ -24,6 +27,7 @@ void main() {
 
   Future<void> tap(WidgetTester t, String label) async {
     final target = find.text(label);
+    await t.pumpAndSettle();
     await t.ensureVisible(target);
     await t.pumpAndSettle();
     await t.tap(target);
@@ -33,6 +37,8 @@ void main() {
   Future<void> open(WidgetTester t) async {
     await t.pumpWidget(
       FieldLogApp(
+        camera: () async => null,
+        photos: MemoryPhotoStorage(),
         repository: repo,
         now: () => now,
         remote: FakeVisitRemote(mode: 'success', latency: Duration.zero),
@@ -153,6 +159,8 @@ void main() {
   testWidgets('reload recovers from a stream error', (t) async {
     await t.pumpWidget(
       FieldLogApp(
+        camera: () async => null,
+        photos: MemoryPhotoStorage(),
         repository: repo,
         now: () => now,
         remote: FakeVisitRemote(mode: 'success', latency: Duration.zero),
@@ -183,6 +191,8 @@ void main() {
     ]);
     await t.pumpWidget(
       FieldLogApp(
+        camera: () async => null,
+        photos: MemoryPhotoStorage(),
         repository: repo,
         now: () => now,
         remote: FakeVisitRemote(mode: 'success', latency: Duration.zero),
@@ -257,4 +267,102 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'cancelled camera preserves form and allows saving without a photo',
+    (t) async {
+      await open(t);
+      await t.enterText(find.byType(TextField).first, 'Corner Shop');
+      await tap(t, 'No order');
+      await tap(t, 'Take photo');
+      expect(find.text('Take photo'), findsOneWidget);
+      expect(find.text('Remove'), findsNothing);
+      await tap(t, 'Save visit');
+      expect(repo.visits.single.shopName, 'Corner Shop');
+      expect(repo.visits.single.photoPath, isNull);
+    },
+  );
+
+  testWidgets('missing image keeps visit and shop icon visible', (t) async {
+    repo.visits.add(
+      Visit(
+        id: 'missing',
+        shopName: 'Shop',
+        outcome: VisitOutcome.noOrder,
+        createdAt: now,
+        syncStatus: SyncStatus.synced,
+        photoPath: 'visit_photos/missing.jpg',
+      ),
+    );
+    await t.pumpWidget(
+      FieldLogApp(
+        repository: repo,
+        now: () => now,
+        camera: () async => null,
+        photos: MemoryPhotoStorage(),
+        remote: FakeVisitRemote(),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Shop'), findsOneWidget);
+    expect(find.byIcon(Icons.storefront_outlined), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a captured photo previews, survives a cancelled retake and opens from its thumbnail',
+    (t) async {
+      final root = (await t.runAsync(
+        () => Directory.systemTemp.createTemp('fieldlog_preview_'),
+      ))!;
+      addTearDown(() => root.delete(recursive: true));
+      final file = File('${root.path}/sample.png');
+      await t.runAsync(
+        () => file.writeAsBytes(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          ),
+        ),
+      );
+      var calls = 0;
+      await t.pumpWidget(
+        FieldLogApp(
+          repository: repo,
+          now: () => now,
+          remote: FakeVisitRemote(mode: 'success', latency: Duration.zero),
+          photos: MemoryPhotoStorage(),
+          camera: () async => calls++ == 0 ? file.path : null,
+        ),
+      );
+      await t.pumpAndSettle();
+      final context = t.element(find.text('No visits yet'));
+      await t.runAsync(() async {
+        for (final width in <int?>[900, 168, null]) {
+          await precacheImage(
+            ResizeImage.resizeIfNeeded(width, null, FileImage(file)),
+            context,
+          );
+        }
+      });
+      await tap(t, 'Log visit');
+      await t.enterText(find.byType(TextField).first, 'Front');
+      await tap(t, 'Shop closed');
+      await tap(t, 'Take photo');
+      expect(find.text('Remove'), findsOneWidget);
+      expect(find.bySemanticsLabel('Shop photo preview'), findsOneWidget);
+      await tap(t, 'Retake');
+      expect(find.text('Retake'), findsOneWidget);
+      await tap(t, 'Save visit');
+      expect(repo.visits.single.photoPath, isNotNull);
+      final thumbnail = find.bySemanticsLabel('View shop photo');
+      expect(find.byType(Image), findsOneWidget);
+      expect(thumbnail, findsOneWidget);
+      await t.ensureVisible(thumbnail);
+      await t.tap(thumbnail);
+      await t.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      await tap(t, 'Close');
+      expect(find.byType(Dialog), findsNothing);
+    },
+  );
 }

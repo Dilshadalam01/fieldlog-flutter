@@ -9,6 +9,7 @@ final class Visit extends Equatable {
     required this.shopName,
     required this.outcome,
     this.note = '',
+    this.photoPath,
     required DateTime createdAt,
     this.syncStatus = SyncStatus.pending,
     this.retryCount = 0,
@@ -25,6 +26,7 @@ final class Visit extends Equatable {
   final String shopName;
   final VisitOutcome outcome;
   final String note;
+  final String? photoPath;
   final DateTime createdAt;
   final SyncStatus syncStatus;
   final int retryCount;
@@ -38,6 +40,8 @@ final class Visit extends Equatable {
     String? shopName,
     VisitOutcome? outcome,
     String? note,
+    String? photoPath,
+    bool clearPhoto = false,
     DateTime? createdAt,
     SyncStatus? syncStatus,
     int? retryCount,
@@ -55,6 +59,7 @@ final class Visit extends Equatable {
     shopName: shopName ?? this.shopName,
     outcome: outcome ?? this.outcome,
     note: note ?? this.note,
+    photoPath: clearPhoto ? null : photoPath ?? this.photoPath,
     createdAt: createdAt ?? this.createdAt,
     syncStatus: syncStatus ?? this.syncStatus,
     retryCount: retryCount ?? this.retryCount,
@@ -69,6 +74,7 @@ final class Visit extends Equatable {
     shopName,
     outcome,
     note,
+    photoPath,
     createdAt,
     syncStatus,
     retryCount,

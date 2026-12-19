@@ -16,6 +16,9 @@ dependencies:
   intl: ^0.20.3
   material_ui: ^1.14.0
   uuid: ^4.7.0
+  image_picker: ^1.2.4
+  path_provider: ^2.1.7
+  path: ^1.9.1
 
 dev_dependencies:
   flutter_test:
