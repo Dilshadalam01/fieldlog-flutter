@@ -6,11 +6,15 @@ FieldLog is an offline-first Flutter app for field agents who visit small shops 
   <a href="https://drive.google.com/file/d/1t9z2UuOt8kmYKqkhhtKW_2-M8Fthkiyv/view?usp=sharing">
     <img src="https://img.shields.io/badge/Watch%20App%20Demo-0F766E?style=for-the-badge&logo=googledrive&logoColor=white" alt="Watch FieldLog App Demo" height="42" />
   </a>
+  &nbsp;&nbsp;
+  <a href="https://drive.google.com/file/d/1UGmSxDWb8aAG2VewcfpHZDCu882dEo-l/view?usp=sharing">
+    <img src="https://img.shields.io/badge/Download%20APK-15803D?style=for-the-badge&logo=android&logoColor=white" alt="Download FieldLog Android APK" height="42" />
+  </a>
 </p>
 
 <p align="center">
-  <strong>Watch FieldLog in action</strong><br/>
-  See offline visit logging, local persistence and synchronization retry.
+  <strong>Try FieldLog yourself</strong><br/>
+  Watch the demo or download the Android APK to explore offline visit logging, local storage and synchronization.
 </p>
 
 | Today's visits | Log visit | Failed upload | Successful retry |
@@ -24,6 +28,17 @@ An automated Flutter run captured these screens and the repository demo using fi
 Built for the **Works without signal** take-home assignment, FieldLog uses a local upload simulator so reviewers can reproduce failures without a backend. **Synced** means the simulator acknowledged the visit. The only durable copy remains on the device.
 
 ## Getting started
+
+### Install the Android APK
+
+You can install FieldLog directly on Android without the Flutter SDK or Android Studio.
+
+1. Select **Download APK** above and download the file from Google Drive.
+2. Open the downloaded APK on your Android device.
+3. If prompted, allow installation from that source only if you trust the downloaded file.
+4. Tap **Install**, then open FieldLog.
+
+### Run from source
 
 Use Flutter stable with the Android SDK and an emulator or phone. The verified Android build targets API 36 and requires API 24 or later. For iOS, use macOS with Xcode and an iOS 15 or later simulator or device. Use a physical device to test camera capture.
 
