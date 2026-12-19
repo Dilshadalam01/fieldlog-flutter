@@ -2,17 +2,26 @@
 
 FieldLog is an offline-first Flutter app for field agents who visit small shops in areas with unreliable connectivity. Agents can save a visit immediately, see what is still outstanding and retry an upload without re-entering the details.
 
-Built for the **Works without signal** take-home assignment, FieldLog uses a local upload simulator so reviewers can reproduce failures without a backend. **Synced** means the simulator acknowledged the visit. The only durable copy remains on the device.
+<p align="center">
+  <a href="https://drive.google.com/file/d/1t9z2UuOt8kmYKqkhhtKW_2-M8Fthkiyv/view?usp=sharing">
+    <img src="https://img.shields.io/badge/Watch%20App%20Demo-0F766E?style=for-the-badge&logo=googledrive&logoColor=white" alt="Watch FieldLog App Demo" height="42" />
+  </a>
+</p>
 
-## Demo
-
-[Watch or download the 46-second demo (MP4)](docs/fieldlog-demo.mp4)
-
-An automated Flutter run captured these screens and the video using fictional shops and an isolated Hive database. Follow Sharma General Store from form entry through a failed upload and a successful manual retry. The capture excludes device notifications and camera access.
+<p align="center">
+  <strong>Watch FieldLog in action</strong><br/>
+  See offline visit logging, local persistence and synchronization retry.
+</p>
 
 | Today's visits | Log visit | Failed upload | Successful retry |
 | --- | --- | --- | --- |
 | <img src="docs/screenshots/today-visits.png" width="230" alt="Two visits recorded and synced"> | <img src="docs/screenshots/log-visit.png" width="230" alt="Order placed at Sharma General Store with a delivery note"> | <img src="docs/screenshots/sync-failed.png" width="230" alt="The visit remains visible with a Retry action"> | <img src="docs/screenshots/sync-success.png" width="230" alt="All three visits synced with none outstanding"> |
+
+[Download the 46-second repository demo (MP4)](docs/fieldlog-demo.mp4)
+
+An automated Flutter run captured these screens and the repository demo using fictional shops and an isolated Hive database. Follow Sharma General Store from form entry through a failed upload and a successful manual retry. The capture excludes device notifications and camera access.
+
+Built for the **Works without signal** take-home assignment, FieldLog uses a local upload simulator so reviewers can reproduce failures without a backend. **Synced** means the simulator acknowledged the visit. The only durable copy remains on the device.
 
 ## Getting started
 
