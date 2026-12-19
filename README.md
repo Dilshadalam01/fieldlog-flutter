@@ -1,70 +1,175 @@
-# fieldlog
+# FieldLog
 
-A new Flutter project.
+FieldLog is an offline-first Flutter app for field agents who visit small shops in areas with unreliable connectivity. Agents can save a visit immediately, see what is still outstanding and retry an upload without re-entering the details.
 
-## Getting Started
+Built for the **Works without signal** take-home assignment, FieldLog uses a local upload simulator so reviewers can reproduce failures without a backend. **Synced** means the simulator acknowledged the visit. The only durable copy remains on the device.
 
-This project is a starting point for a Flutter application.
+## Demo
 
-A few resources to get you started if this is your first Flutter project:
+[Watch or download the 46-second demo (MP4)](docs/fieldlog-demo.mp4)
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+An automated Flutter run captured these screens and the video using fictional shops and an isolated Hive database. Follow Sharma General Store from form entry through a failed upload and a successful manual retry. The capture excludes device notifications and camera access.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
-# fieldlog-flutter
-An offline-first Flutter application for field agents to log shop visits, persist data locally, and reliably sync visits with automatic and manual retries. Built using Clean Architecture, Cubit, and Hive.
+| Today's visits | Log visit | Failed upload | Successful retry |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/today-visits.png" width="230" alt="Two visits recorded and synced"> | <img src="docs/screenshots/log-visit.png" width="230" alt="Order placed at Sharma General Store with a delivery note"> | <img src="docs/screenshots/sync-failed.png" width="230" alt="The visit remains visible with a Retry action"> | <img src="docs/screenshots/sync-success.png" width="230" alt="All three visits synced with none outstanding"> |
 
-## Offline sync demo
+## Getting started
 
-Run on an Android or iOS device with Flutter stable. The local fake API uses the
-visit UUID as its idempotency key and waits 900 ms per request. It sends no data
-off the device. Airplane mode does not change its behavior.
+Use Flutter stable with the Android SDK and an emulator or phone. The verified Android build targets API 36 and requires API 24 or later. For iOS, use macOS with Xcode and an iOS 15 or later simulator or device. Use a physical device to test camera capture.
 
-| Command | Behavior for new visits |
+The project declares Dart `^3.13.0`. The checked-in lockfile requires Dart 3.14.0 or later within Dart 3 and Flutter 3.47.0 or later. Verification used **Flutter 3.50.3 stable and Dart 3.14.3**.
+
+```sh
+git clone https://github.com/Dilshadalam01/fieldlog-flutter.git
+cd fieldlog-flutter
+flutter pub get
+flutter run
+```
+
+With a configured device, **`flutter run`** is the normal launch command. If Flutter lists several devices, run `flutter devices` and pass the chosen ID to `flutter run -d <device-id>`. No API keys, environment files, code generation or server setup are required.
+
+## Using FieldLog
+
+- **Today's visits** shows the current local date, total, synced and outstanding counts, and the newest visits first. The list updates from Hive and refreshes its calendar day at local midnight and on resume.
+- **Log visit** requires a nonblank shop name and an explicit outcome of **Order placed**, **No order** or **Shop closed**. Notes are optional. The form prevents duplicate submissions and keeps entered values after a failed save.
+- **Optional extras** include one shop-front photo per visit and automated tests for persistence, upload failure and retry.
+
+## How to reproduce a failed sync
+
+```sh
+flutter run --dart-define=FIELDLOG_SYNC=once
+```
+
+1. Save a new visit. The form closes after local persistence. The first upload fails after about 900 ms.
+2. Tap **Retry** on the failed card within five seconds, or leave the app open for automatic recovery. The same visit should become **Synced**.
+3. Close and reopen the app on the same device without uninstalling it. Check that today's visit and note remain visible.
+
+For persistent failure, stop the app and run `flutter run --dart-define=FIELDLOG_SYNC=fail`. Let a new visit exhaust its retries. Relaunch with plain `flutter run` and tap **Retry**. Changing modes requires a new run. Airplane mode does not affect the local simulator.
+
+| Persisted status | Meaning |
 | --- | --- |
-| `flutter run` | Succeeds on the first attempt |
-| `flutter run --dart-define=FIELDLOG_SYNC=once` | Fails once per visit, then succeeds |
-| `flutter run --dart-define=FIELDLOG_SYNC=fail` | Fails every attempt |
+| Pending | Saved locally and waiting for upload |
+| Syncing | An attempt started and has no recorded result yet |
+| Synced | The fake endpoint acknowledged the visit |
+| Failed | The attempt failed or timed out. The visit remains available for retry |
 
-Stop and rerun the app to change modes. Keep the same installation and app data.
+## Offline storage and retry
 
-1. Start in `once` mode and save a visit. The form closes after the Hive write.
-   The card shows Syncing, Failed, and then Synced after an automatic retry.
-2. Run in `fail` mode and add two visits. Try Retry on a card or Retry all for
-   today's failures. Failed visits from earlier dates have a separate group action.
-3. Leave a new failed visit alone. After the initial failure, retries wait 5, 15
-   and 30 seconds respectively. A 10-second request timeout counts as a failure.
-   Each failure, including a manual attempt, increments the persisted retry count.
-   After four failures only manual attempts remain.
-4. Close and reopen in the same mode. Check the same shop, note and status.
-   Restarting preserves the retry deadline and budget. To recover an exhausted
-   visit, relaunch with the default command and tap Retry.
-5. To simulate an interruption, terminate the app during Syncing and reopen.
-   FieldLog replays the record with the same UUID. The fake remembers accepted
-   IDs only for the current process. There is no persistent remote server.
+Hive is the source of truth. Each record in the `visits` box uses its UUID as the key. The mapper stores timestamps as UTC microseconds and enum names as strings. The UI uses local time.
 
-Hive remains the source of truth. Startup, resume and successful local saves
-trigger a sequential queue across all dates. One foreground timer handles
-the next deadline. There is no operating-system background job.
+```mermaid
+flowchart TD
+    Form[Validate input and generate UUID] --> Photo[Copy photo if selected]
+    Photo --> Save[Save pending visit in Hive]
+    Photo -->|Copy fails| Draft[Keep form for correction]
+    Save -->|Write fails| Draft
+    Save -->|Saved| Confirm[Return to today's visits]
+    Save -->|Saved| Queue[Run sync asynchronously]
+    Queue --> Sending[Persist syncing]
+    Sending --> Upload[Call fake endpoint]
+    Upload -->|Acknowledged| Done[Persist synced]
+    Upload -->|Failure or timeout| Failed[Persist failed and retry metadata]
+    Failed -->|Eligible or manual retry| Queue
+```
 
-Run `flutter analyze` and `flutter test` for static and automated checks.
+[VisitSyncService](lib/features/visits/domain/services/visit_sync_service.dart) processes outstanding visits across **all dates**, sequentially. Startup, resume, successful saves and scheduled deadlines trigger a scan. Overlapping triggers share one worker. A new save during an upload requests another scan. Synced visits are skipped.
 
-## Optional shop photo
+A request times out after 10 seconds. The first three failures schedule retries after **5, 15 and 30 seconds** respectively. Each failed attempt, including a manual one, increments the count. After four failures, only manual retry remains. Hive retains the count, deadline, last attempt, error and successful sync time across launches.
 
-On Log visit, tap **Take photo** to use the camera. Retake or remove the
-preview before saving. The photo is optional. If camera access is denied,
-you can still save the visit. Tap a saved thumbnail to enlarge it.
+One foreground timer tracks the earliest deadline. **Retry all** handles multiple failures today. **Retry earlier visits** handles older failures. An interrupted Syncing record is replayed with its original UUID. Within the running process, the service reuses an outstanding or successful request until the local success write completes.
 
-FieldLog copies the camera file into private application support storage under
-`visit_photos/` before writing its relative reference to Hive. Missing files
-fall back to the shop icon. The fake API simulates visit metadata only and
-never transfers image bytes. Photos remain on this device and may be lost
-when app data is cleared or the app is uninstalled.
+## Photos
 
-Android can terminate the app during camera capture. FieldLog checks for
-interrupted captures on startup and asks you to retake the photo. It does
-not restore an unsaved draft or attach a recovered image to another visit.
+Tap **Take photo** and allow camera access. Preview, retake or remove the photo before saving. Cancelling a retake preserves the previous selection. If copying fails, retry or remove the photo and save without it.
+
+Camera output may be temporary. FieldLog copies it into private application support storage under `visit_photos/` with a UUID-based filename. Hive stores a relative reference so the app can resolve it against the current directory. Older records without a reference and missing images use the shop icon. Tap a thumbnail to enlarge it.
+
+## Architecture and technical decisions
+
+The two screens share one Flutter codebase. Grouping the visit feature by layer keeps the save and retry paths together. Constructors and providers supply the repository, upload gateway, camera callback, photo storage and clock, allowing tests to control failures and time.
+
+```mermaid
+flowchart LR
+    subgraph Presentation
+        TodayPage --> TodayCubit
+        LogVisitPage --> LogVisitCubit
+    end
+    subgraph Domain
+        VisitSyncService --> VisitRepository
+        VisitSyncService --> VisitRemote
+        PhotoStorage
+    end
+    TodayCubit --> VisitRepository
+    TodayCubit --> VisitSyncService
+    LogVisitCubit --> VisitRepository
+    LogVisitCubit --> PhotoStorage
+    LocalVisitRepository -. implements .-> VisitRepository
+    LocalVisitRepository --> VisitLocalSource
+    VisitLocalSource --> Hive
+    FakeVisitRemote -. implements .-> VisitRemote
+    LocalPhotoStorage -. implements .-> PhotoStorage
+```
+
+| Technology | Project role |
+| --- | --- |
+| Flutter, Dart, Material 3 (`material_ui`) | Shared mobile UI, theme and accessible controls |
+| `flutter_bloc`, Equatable | Cubits express form and list transitions with immutable, comparable states |
+| Hive, `hive_flutter` | Local key-value records and reactive updates without relational joins |
+| `uuid`, `intl` | Stable visit identity and readable local dates and times |
+| `image_picker`, `path_provider`, `path` | Camera capture and persistent file management |
+| `flutter_test` | Unit, storage and widget tests with controlled dependencies |
+
+```text
+lib/
+  main.dart                  App startup and Hive initialization
+  app.dart                   Providers, theme and home page
+  core/theme/
+  features/visits/
+    domain/                  Entities, enums, contracts and sync policy
+    data/                    Data sources, mapper, repository and photo services
+    presentation/            Cubits, pages and reusable widgets
+test/
+  features/visits/           Data, domain and presentation tests
+  helpers/                   In-memory test dependencies
+docs/
+  screenshots/
+  fieldlog-demo.mp4
+```
+
+## Verification
+
+```sh
+flutter analyze
+flutter test
+flutter test test/features/visits/domain/visit_sync_service_test.dart
+flutter test --coverage
+flutter build apk --debug
+```
+
+The submission check found **no analyzer issues**. **40 tests passed, 0 failed, 0 skipped**. The Android debug APK built successfully.
+
+| Area | Tests | Examples |
+| --- | ---: | --- |
+| Sync service | 11 | Failed uploads, successful retries, concurrent triggers, late acknowledgements and recovery |
+| Data and photos | 9 | Hive close and reopen, legacy records, corrupt data, permanent copies after cache removal |
+| Cubits | 10 | Validation, duplicate submissions, storage errors, photo cancellation and local date boundaries |
+| Widgets and lifecycle | 10 | Narrow layouts, retry actions, timer resumption, thumbnail dialog and missing images |
+
+The Android app has launched on a physical device. Storage tests reopen isolated databases. They do not verify a phone restart. Native camera behaviour and iOS execution remain unverified.
+
+## Known limitations
+
+- The simulator acknowledges metadata only. It provides no remote backup or photo transfer. Clearing app data or uninstalling can remove local records and photos.
+- Background delivery is not guaranteed. Missed retries are reconsidered on resume.
+- Android can terminate the app during capture. FieldLog checks for interrupted captures and asks for a retake because it cannot safely associate a recovered photo with an unsaved draft.
+
+## What I would improve with more time
+
+I would start with an idempotent remote API. A server can store a visit while its acknowledgement is lost. The client then retries. A server-side uniqueness constraint on the visit UUID would let it return the existing result without creating a second record. The current simulator remembers accepted IDs only for its process lifetime.
+
+I would then add authenticated photo transfer with independent retry tracking and test process termination and recovery on physical devices.
+
+## Development with Codex
+
+Codex assisted with breaking down the assignment, designing the feature boundaries, implementing the Flutter screens, Hive persistence and synchronization, writing regression tests, and preparing this documentation and demo.
