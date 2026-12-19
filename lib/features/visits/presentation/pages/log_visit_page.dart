@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/enums/visit_outcome.dart';
 import '../outcome_label.dart';
+import '../widgets/photo_picker_field.dart';
 import '../cubits/log_visit/log_visit_cubit.dart';
 import '../cubits/log_visit/log_visit_state.dart';
 
@@ -13,12 +14,14 @@ class LogVisitPage extends StatefulWidget {
 }
 
 class _LogVisitPageState extends State<LogVisitPage> {
+  final _scroll = ScrollController();
   final _shop = TextEditingController();
   final _note = TextEditingController();
   VisitOutcome? _outcome;
 
   @override
   void dispose() {
+    _scroll.dispose();
     _shop.dispose();
     _note.dispose();
     super.dispose();
@@ -26,7 +29,15 @@ class _LogVisitPageState extends State<LogVisitPage> {
 
   void _submit() {
     FocusScope.of(context).unfocus();
-    context.read<LogVisitCubit>().submit(_shop.text, _outcome, _note.text);
+    final cubit = context.read<LogVisitCubit>();
+    cubit.submit(_shop.text, _outcome, _note.text);
+    if (cubit.state.invalidName || cubit.state.missingOutcome) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   @override
@@ -45,6 +56,7 @@ class _LogVisitPageState extends State<LogVisitPage> {
           ),
           body: SafeArea(
             child: SingleChildScrollView(
+              controller: _scroll,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -85,6 +97,8 @@ class _LogVisitPageState extends State<LogVisitPage> {
                       hintText: 'Add a note about this visit',
                     ),
                   ),
+                  const SizedBox(height: 24),
+                  PhotoPickerField(state),
                   const SizedBox(height: 24),
                   if (state.status == Submission.failure)
                     Semantics(
@@ -132,7 +146,7 @@ class _LogVisitPageState extends State<LogVisitPage> {
       minimumSize: const Size(64, 56),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
-    icon: state.busy
+    icon: state.status == Submission.saving
         ? SizedBox.square(
             dimension: 20,
             child: CircularProgressIndicator(

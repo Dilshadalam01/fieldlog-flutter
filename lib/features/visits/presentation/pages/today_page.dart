@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../domain/repositories/photo_storage.dart';
 import '../../domain/repositories/visit_repository.dart';
 import '../cubits/log_visit/log_visit_cubit.dart';
 import '../cubits/today/today_cubit.dart';
@@ -13,7 +14,13 @@ import '../widgets/visit_summary.dart';
 import 'log_visit_page.dart';
 
 class TodayPage extends StatefulWidget {
-  const TodayPage({super.key});
+  const TodayPage({
+    super.key,
+    required this.camera,
+    required this.interruptedCapture,
+  });
+  final CapturePhoto camera;
+  final bool interruptedCapture;
   @override
   State<TodayPage> createState() => _TodayPageState();
 }
@@ -23,6 +30,19 @@ class _TodayPageState extends State<TodayPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.interruptedCapture) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Camera capture was interrupted. Please reopen the form and retake the photo.',
+              ),
+            ),
+          );
+        }
+      });
+    }
     _listener = AppLifecycleListener(
       onResume: context.read<TodayCubit>().resume,
       onHide: context.read<TodayCubit>().pause,
@@ -43,6 +63,8 @@ class _TodayPageState extends State<TodayPage> {
           create: (context) => LogVisitCubit(
             context.read<VisitRepository>(),
             today.sync,
+            camera: widget.camera,
+            photos: context.read<PhotoStorage>(),
             now: today.currentTime,
           ),
           child: const LogVisitPage(),

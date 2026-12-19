@@ -49,7 +49,18 @@ void main() {
         'createdAt': instant.microsecondsSinceEpoch,
       };
       expect(VisitMapper.decode('shop', map), visit);
+      expect(VisitMapper.decode('shop', map).photoPath, isNull);
     });
+    test(
+      'relative photo references round trip and can be explicitly cleared',
+      () {
+        final withPhoto = visit.copyWith(photoPath: 'visit_photos/shop.jpg');
+        final map = VisitMapper.encode(withPhoto);
+        expect(map['photoPath'], 'visit_photos/shop.jpg');
+        expect(VisitMapper.decode(visit.id, map), withPhoto);
+        expect(withPhoto.copyWith(clearPhoto: true), visit);
+      },
+    );
     test('rejects corrupt identity, name, timestamp, enum and retry count', () {
       for (final invalid in <String, Object?>{
         'id': 'other',
